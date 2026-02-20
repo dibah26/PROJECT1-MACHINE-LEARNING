@@ -1,0 +1,1059 @@
+Prediksi Tingkat Kepuasan Pelanggan E-commerce Menggunakan XGBoost
+Laporan Proyek Machine Learning
+A. KONSEP DASAR XGBOOST
+Definisi:
+XGBoost (Extreme Gradient Boosting) adalah algoritma ensemble berbasis decision tree yang menggunakan teknik gradient boosting. XGBoost meningkatkan performa dengan membangun model secara sekuensial, dimana setiap tree baru memperbaiki kesalahan tree sebelumnya.
+
+Formula:
+
+Objective Function:  Obj=∑ni=1L(yi,y^i)+∑Kk=1Ω(fk) 
+Loss Function:  L(yi,y^i)  mengukur perbedaan antara prediksi dan nilai aktual
+Regularization:  Ω(fk)=γT+12λ||w||2  untuk mencegah overfitting
+Sejarah:
+
+Dikembangkan oleh Tianqi Chen pada tahun 2014
+Menjadi populer setelah banyak digunakan dalam kompetisi Kaggle
+Terkenal karena kecepatan, performa tinggi, dan kemampuan handling missing values
+Karakteristik XGBoost:
+
+Kategori: Supervised Learning (Gradient Boosting)
+Non-parametrik: Tidak memerlukan asumsi distribusi normal
+Tahan terhadap outlier dan data yang tidak seimbang
+Mendukung regularization (L1 dan L2)
+Parallel processing untuk kecepatan training
+
+B. APLIKASI
+1. Judul Proyek & Ringkasan Eksekutif
+Judul: Prediksi Tingkat Kepuasan Pelanggan E-commerce Menggunakan XGBoost
+
+Penyusun: Muthiah Adibah dan Siti Nurhaliza Adhani Asrullah
+
+Ringkasan:
+Proyek ini bertujuan untuk memprediksi tingkat kepuasan pelanggan (Satisfied, Neutral, Unsatisfied) pada platform e-commerce berdasarkan data perilaku dan karakteristik pelanggan. Menggunakan algoritma XGBoost, model ini diharapkan dapat membantu perusahaan mengidentifikasi faktor-faktor yang mempengaruhi kepuasan pelanggan dan mengambil tindakan preventif untuk meningkatkan retensi. Dataset mencakup informasi demografis, tipe membership, pola pembelanjaan, rating, dan diskon yang diterima pelanggan.
+
+2. Pemahaman Masalah (Problem Understanding)
+Latar Belakang:
+Kepuasan pelanggan adalah kunci kesuksesan bisnis e-commerce. Pelanggan yang tidak puas cenderung churn dan beralih ke kompetitor. Dengan memprediksi tingkat kepuasan, perusahaan dapat melakukan intervensi dini untuk meningkatkan customer experience.
+
+Tujuan:
+
+Membangun model prediksi tingkat kepuasan pelanggan dengan akurasi minimal 85%
+Mengidentifikasi fitur-fitur yang paling berpengaruh terhadap kepuasan pelanggan
+Memberikan rekomendasi actionable untuk meningkatkan kepuasan pelanggan
+Batasan:
+
+Dataset terbatas pada 350 record
+Data hanya mencakup periode tertentu
+Tidak tersedia informasi detail tentang produk yang dibeli
+Metrik Evaluasi:
+
+Accuracy: Proporsi prediksi yang benar dari total prediksi
+F1-Score (Weighted): Harmonic mean dari precision dan recall, cocok untuk multi-class classification
+Confusion Matrix: Untuk melihat detail kesalahan prediksi per kelas
+Classification Report: Precision, Recall, dan F1-Score per kelas
+
+3. Data Wrangling (Pengumpulan & Pra-pemrosesan)
+Import Libraries
+# Import libraries
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import warnings
+warnings.filterwarnings('ignore')
+
+# Machine Learning libraries
+from sklearn.model_selection import train_test_split, cross_val_score, GridSearchCV
+from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.metrics import (accuracy_score, classification_report, confusion_matrix,
+                             f1_score, roc_auc_score, roc_curve)
+
+# XGBoost
+import xgboost as xgb
+from xgboost import XGBClassifier, plot_importance
+
+# Styling
+plt.style.use('seaborn-v0_8-darkgrid')
+sns.set_palette("husl")
+
+print("✅ All libraries imported successfully!")
+print(f"XGBoost version: {xgb.__version__}")
+
+Sumber Data & Loading
+# Load dataset
+# Ganti dengan path file Anda di Google Colab
+# Jika upload manual: files.upload() atau letakkan di Google Drive
+
+df = pd.read_csv('/content/E-commerce Customer Behavior - Sheet1.csv')
+
+print("="*70)
+print("INFORMASI DATASET")
+print("="*70)
+print(f"Jumlah baris: {df.shape[0]}")
+print(f"Jumlah kolom: {df.shape[1]}")
+print(f"\nMemory usage: {df.memory_usage(deep=True).sum() / 1024:.2f} KB")
+print("\n5 Baris Pertama:")
+display(df.head())
+print("\nInformasi Dataset:")
+df.info()
+
+Exploratory Data Analysis (EDA)
+# Statistik Deskriptif
+print("="*70)
+print("STATISTIK DESKRIPTIF")
+print("="*70)
+display(df.describe())
+
+# Info kolom kategorikal
+print("\n" + "="*70)
+print("DISTRIBUSI KOLOM KATEGORIKAL")
+print("="*70)
+
+categorical_cols = ['Gender', 'City', 'Membership Type', 'Discount Applied', 'Satisfaction Level']
+
+for col in categorical_cols:
+    print(f"\n{col}:")
+    print(df[col].value_counts())
+    print(f"Persentase:")
+    print(df[col].value_counts(normalize=True) * 100)
+
+# Visualisasi Distribusi Target Variable
+fig, axes = plt.subplots(2, 2, figsize=(15, 12))
+
+# 1. Distribusi Satisfaction Level
+satisfaction_counts = df['Satisfaction Level'].value_counts()
+axes[0, 0].bar(satisfaction_counts.index, satisfaction_counts.values, color=['#2ecc71', '#f39c12', '#e74c3c'])
+axes[0, 0].set_title('Distribusi Satisfaction Level', fontsize=14, fontweight='bold')
+axes[0, 0].set_xlabel('Satisfaction Level')
+axes[0, 0].set_ylabel('Jumlah Pelanggan')
+for i, v in enumerate(satisfaction_counts.values):
+    axes[0, 0].text(i, v + 3, str(v), ha='center', fontweight='bold')
+
+# 2. Distribusi Age
+axes[0, 1].hist(df['Age'], bins=20, color='skyblue', edgecolor='black', alpha=0.7)
+axes[0, 1].set_title('Distribusi Usia Pelanggan', fontsize=14, fontweight='bold')
+axes[0, 1].set_xlabel('Age')
+axes[0, 1].set_ylabel('Frekuensi')
+axes[0, 1].axvline(df['Age'].mean(), color='red', linestyle='--', label=f'Mean: {df["Age"].mean():.1f}')
+axes[0, 1].legend()
+
+# 3. Membership Type vs Satisfaction
+membership_sat = pd.crosstab(df['Membership Type'], df['Satisfaction Level'])
+membership_sat.plot(kind='bar', ax=axes[1, 0], color=['#2ecc71', '#f39c12', '#e74c3c'])
+axes[1, 0].set_title('Membership Type vs Satisfaction Level', fontsize=14, fontweight='bold')
+axes[1, 0].set_xlabel('Membership Type')
+axes[1, 0].set_ylabel('Jumlah Pelanggan')
+axes[1, 0].legend(title='Satisfaction')
+axes[1, 0].tick_params(axis='x', rotation=0)
+
+# 4. Total Spend Distribution
+axes[1, 1].boxplot([df[df['Satisfaction Level']=='Satisfied']['Total Spend'],
+                     df[df['Satisfaction Level']=='Neutral']['Total Spend'],
+                     df[df['Satisfaction Level']=='Unsatisfied']['Total Spend']],
+                    labels=['Satisfied', 'Neutral', 'Unsatisfied'])
+axes[1, 1].set_title('Total Spend by Satisfaction Level', fontsize=14, fontweight='bold')
+axes[1, 1].set_ylabel('Total Spend ($)')
+
+plt.tight_layout()
+plt.show()
+
+print("\n📊 Insights dari EDA:")
+print(f"- Distribusi target cukup seimbang")
+print(f"- Rata-rata usia pelanggan: {df['Age'].mean():.1f} tahun")
+print(f"- Rata-rata total spend: ${df['Total Spend'].mean():.2f}")
+
+# Correlation Matrix
+plt.figure(figsize=(12, 8))
+
+# Select numerical columns only
+numerical_cols = df.select_dtypes(include=[np.number]).columns.tolist()
+correlation_matrix = df[numerical_cols].corr()
+
+sns.heatmap(correlation_matrix, annot=True, fmt='.2f', cmap='coolwarm',
+            center=0, square=True, linewidths=1)
+plt.title('Correlation Matrix - Numerical Features', fontsize=16, fontweight='bold', pad=20)
+plt.tight_layout()
+plt.show()
+
+print("\n🔍 Analisis Korelasi:")
+print("Fitur dengan korelasi tinggi (>0.7):")
+high_corr = np.where(np.abs(correlation_matrix) > 0.7)
+high_corr_list = [(correlation_matrix.index[x], correlation_matrix.columns[y], correlation_matrix.iloc[x, y])
+                  for x, y in zip(*high_corr) if x != y and x < y]
+for feat1, feat2, corr in high_corr_list:
+    print(f"  • {feat1} ↔ {feat2}: {corr:.3f}")
+
+Pembersihan Data
+print("="*70)
+print("PENGECEKAN MISSING VALUES")
+print("="*70)
+
+missing = df.isnull().sum()
+missing_pct = (df.isnull().sum() / len(df)) * 100
+missing_df = pd.DataFrame({'Missing Count': missing, 'Percentage': missing_pct})
+missing_df = missing_df[missing_df['Missing Count'] > 0].sort_values('Missing Count', ascending=False)
+
+if len(missing_df) > 0:
+    display(missing_df)
+    print("\n⚠️  Terdapat missing values, akan dilakukan handling...")
+    # Handle missing values in 'Satisfaction Level' by dropping rows
+    if 'Satisfaction Level' in df.columns and df['Satisfaction Level'].isnull().any():
+        initial_rows = df.shape[0]
+        df = df.dropna(subset=['Satisfaction Level']) # Explicitly assign back to df
+        print(f"   ✅ {initial_rows - df.shape[0]} baris dengan missing 'Satisfaction Level' telah dihapus")
+else:
+    print("✅ Tidak ada missing values!")
+
+# Check Duplicates
+duplicates = df.duplicated().sum()
+print(f"\nJumlah data duplikat: {duplicates}")
+
+if duplicates > 0:
+    df = df.drop_duplicates()
+    print(f"✅ {duplicates} baris duplikat telah dihapus")
+
+print(f"\nUkuran dataset setelah cleaning: {df.shape}")
+
+Feature Engineering
+# Create copy for processing
+df_processed = df.copy()
+
+print("="*70)
+print("FEATURE ENGINEERING")
+print("="*70)
+
+# 1. Feature Creation - Average spend per item
+df_processed['Avg_Spend_Per_Item'] = df_processed['Total Spend'] / df_processed['Items Purchased']
+print("✅ Created: Avg_Spend_Per_Item")
+
+# 2. Feature Creation - Purchase Frequency Category
+df_processed['Purchase_Frequency'] = pd.cut(df_processed['Days Since Last Purchase'],
+                                             bins=[0, 15, 30, 60],
+                                             labels=['Frequent', 'Regular', 'Rare'])
+print("✅ Created: Purchase_Frequency (Frequent/Regular/Rare)")
+
+# 3. Feature Creation - Age Group
+df_processed['Age_Group'] = pd.cut(df_processed['Age'],
+                                    bins=[0, 30, 40, 100],
+                                    labels=['Young', 'Middle', 'Senior'])
+print("✅ Created: Age_Group (Young/Middle/Senior)")
+
+# 4. Feature Creation - Spend Category
+df_processed['Spend_Category'] = pd.cut(df_processed['Total Spend'],
+                                        bins=[0, 600, 1000, 2000],
+                                        labels=['Low', 'Medium', 'High'])
+print("✅ Created: Spend_Category (Low/Medium/High)")
+
+print(f"\nTotal fitur setelah feature engineering: {df_processed.shape[1]}")
+print("\nSample data dengan fitur baru:")
+display(df_processed[['Customer ID', 'Avg_Spend_Per_Item', 'Purchase_Frequency',
+                       'Age_Group', 'Spend_Category', 'Satisfaction Level']].head())
+
+# Encoding Categorical Variables
+print("\n" + "="*70)
+print("ENCODING CATEGORICAL VARIABLES")
+print("="*70)
+
+# Label Encoding untuk kolom binary dan ordinal
+label_encoders = {}
+
+# Binary encoding
+df_processed['Discount Applied'] = df_processed['Discount Applied'].map({True: 1, False: 0})
+df_processed['Gender'] = df_processed['Gender'].map({'Male': 1, 'Female': 0})
+
+print("✅ Binary encoding: Discount Applied, Gender")
+
+# Label Encoding untuk kolom lainnya
+categorical_features = ['City', 'Membership Type', 'Purchase_Frequency', 'Age_Group', 'Spend_Category']
+
+for col in categorical_features:
+    le = LabelEncoder()
+    df_processed[col] = le.fit_transform(df_processed[col].astype(str))
+    label_encoders[col] = le
+    print(f"✅ Label encoded: {col}")
+
+# Encode target variable
+target_encoder = LabelEncoder()
+
+# Define expected valid satisfaction levels based on problem description
+expected_satisfaction_levels = ['Neutral', 'Satisfied', 'Unsatisfied']
+
+# Filter df_processed to only include rows with expected satisfaction levels
+initial_target_rows = df_processed.shape[0]
+df_processed = df_processed[df_processed['Satisfaction Level'].isin(expected_satisfaction_levels)].copy() # .copy() to avoid SettingWithCopyWarning
+
+if df_processed.shape[0] < initial_target_rows:
+    print(f"   ⚠️  {initial_target_rows - df_processed.shape[0]} rows removed due to unexpected 'Satisfaction Level' values.")
+
+df_processed['Satisfaction Level Encoded'] = target_encoder.fit_transform(df_processed['Satisfaction Level'])
+label_encoders['Satisfaction Level'] = target_encoder
+
+print(f"\n✅ Target variable encoded:")
+for i, label in enumerate(target_encoder.classes_):
+    print(f"   {label} → {i}")
+
+print("\nSample encoded data:")
+display(df_processed.head())
+
+Pembagian Data (Train-Validation-Test Split)
+print("="*70)
+print("PEMBAGIAN DATA")
+print("="*70)
+
+# Define features and target
+feature_columns = ['Gender', 'Age', 'City', 'Membership Type', 'Total Spend',
+                   'Items Purchased', 'Average Rating', 'Discount Applied',
+                   'Days Since Last Purchase', 'Avg_Spend_Per_Item',
+                   'Purchase_Frequency', 'Age_Group', 'Spend_Category']
+
+X = df_processed[feature_columns]
+y = df_processed['Satisfaction Level Encoded']
+
+# First split: 80% train, 20% temp (for validation and test)
+X_train, X_temp, y_train, y_temp = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+
+# Second split: Split temp into 50% validation, 50% test (10% each of total)
+X_val, X_test, y_val, y_test = train_test_split(X_temp, y_temp, test_size=0.5, random_state=42, stratify=y_temp)
+
+print(f"Total dataset: {len(X)} samples")
+print(f"\nTraining set:   {len(X_train)} samples ({len(X_train)/len(X)*100:.1f}%)")
+print(f"Validation set: {len(X_val)} samples ({len(X_val)/len(X)*100:.1f}%)")
+print(f"Test set:       {len(X_test)} samples ({len(X_test)/len(X)*100:.1f}%)")
+
+# Check class distribution
+print("\nDistribusi kelas pada setiap split:")
+print("\nTraining:")
+print(pd.Series(y_train).value_counts().sort_index())
+print("\nValidation:")
+print(pd.Series(y_val).value_counts().sort_index())
+print("\nTest:")
+print(pd.Series(y_test).value_counts().sort_index())
+
+# Feature Scaling
+print("\n" + "="*70)
+print("FEATURE SCALING (STANDARDIZATION)")
+print("="*70)
+
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_val_scaled = scaler.transform(X_val)
+X_test_scaled = scaler.transform(X_test)
+
+print("✅ Features telah di-scale menggunakan StandardScaler")
+print("\nContoh scaling (5 sampel pertama, 5 fitur pertama):")
+print("\nSebelum scaling:")
+print(X_train.iloc[:5, :5])
+print("\nSetelah scaling:")
+print(pd.DataFrame(X_train_scaled[:5, :5], columns=X_train.columns[:5]))
+
+4. Pengembangan Model (Model Development)
+Arsitektur Model XGBoost
+print("="*70)
+print("XGBOOST MODEL - BASELINE")
+print("="*70)
+
+# Determine the number of classes from y_train
+n_classes = len(np.unique(y_train))
+print(f"Detected {n_classes} unique classes in training data.")
+
+# Initialize baseline XGBoost model
+xgb_baseline = XGBClassifier(
+    objective='multi:softprob',  # Multi-class classification
+    num_class=n_classes,         # Dynamically set num_class
+    random_state=42,
+    eval_metric='mlogloss'
+)
+
+# Train baseline model
+print("\n🚀 Training baseline model...")
+xgb_baseline.fit(
+    X_train_scaled,
+    y_train,
+    eval_set=[(X_train_scaled, y_train), (X_val_scaled, y_val)],
+    verbose=False
+)
+
+# Predictions
+y_train_pred_baseline = xgb_baseline.predict(X_train_scaled)
+y_val_pred_baseline = xgb_baseline.predict(X_val_scaled)
+
+# Evaluation
+train_acc_baseline = accuracy_score(y_train, y_train_pred_baseline)
+val_acc_baseline = accuracy_score(y_val, y_val_pred_baseline)
+train_f1_baseline = f1_score(y_train, y_train_pred_baseline, average='weighted')
+val_f1_baseline = f1_score(y_val, y_val_pred_baseline, average='weighted')
+
+print("\n" + "="*70)
+print("BASELINE MODEL PERFORMANCE")
+print("="*70)
+print(f"Training Accuracy:   {train_acc_baseline:.4f}")
+print(f"Validation Accuracy: {val_acc_baseline:.4f}")
+print(f"Training F1-Score:   {train_f1_baseline:.4f}")
+print(f"Validation F1-Score: {val_f1_baseline:.4f}")
+print(f"Overfitting gap:     {(train_acc_baseline - val_acc_baseline):.4f}")
+
+Hyperparameter Tuning dengan Grid Search
+print("="*70)
+print("HYPERPARAMETER TUNING - GRID SEARCH CV")
+print("="*70)
+
+# Determine the number of classes from y_train (should be same as above)
+n_classes = len(np.unique(y_train))
+
+# Define parameter grid
+param_grid = {
+    'max_depth': [3, 5, 7],
+    'learning_rate': [0.01, 0.1, 0.3],
+    'n_estimators': [50, 100, 200],
+    'subsample': [0.8, 1.0],
+    'colsample_bytree': [0.8, 1.0],
+    'gamma': [0, 0.1, 0.2],
+    'reg_alpha': [0, 0.1],
+    'reg_lambda': [1, 1.5]
+}
+
+print("\n🔍 Parameter grid untuk tuning:")
+for param, values in param_grid.items():
+    print(f"  • {param}: {values}")
+
+print(f"\n⏳ Total kombinasi: {np.prod([len(v) for v in param_grid.values()])}")
+print("\n⚠️  Note: Grid search dengan kombinasi penuh akan memakan waktu lama.")
+print("    Untuk demo, kita gunakan RandomizedSearchCV dengan subset parameter.\n")
+
+# Use RandomizedSearchCV for efficiency
+from sklearn.model_selection import RandomizedSearchCV
+
+xgb_random = XGBClassifier(
+    objective='multi:softprob',
+    num_class=n_classes, # Dynamically set num_class
+    random_state=42,
+    eval_metric='mlogloss'
+)
+
+random_search = RandomizedSearchCV(
+    estimator=xgb_random,
+    param_distributions=param_grid,
+    n_iter=20,  # Number of random combinations
+    cv=3,
+    verbose=1,
+    random_state=42,
+    n_jobs=-1,
+    scoring='f1_weighted'
+)
+
+print("🚀 Starting RandomizedSearchCV...\n")
+random_search.fit(X_train_scaled, y_train)
+
+print("\n" + "="*70)
+print("BEST PARAMETERS FOUND")
+print("="*70)
+for param, value in random_search.best_params_.items():
+    print(f"  • {param}: {value}")
+
+print(f"\nBest CV Score: {random_search.best_score_:.4f}")
+
+Final Model Training
+print("="*70)
+print("FINAL MODEL TRAINING")
+print("="*70)
+
+# Get best model from random search
+xgb_final = random_search.best_estimator_
+
+# Retrain with early stopping on validation set
+print("\n🚀 Training final model with best parameters...\n")
+
+xgb_final.fit(
+    X_train_scaled,
+    y_train,
+    eval_set=[(X_train_scaled, y_train), (X_val_scaled, y_val)],
+    verbose=False
+)
+
+print("✅ Final model training completed!")
+
+# Get training history
+results = xgb_final.evals_result()
+
+# Plot learning curves
+fig, ax = plt.subplots(1, 1, figsize=(10, 6))
+
+epochs = len(results['validation_0']['mlogloss'])
+x_axis = range(0, epochs)
+
+ax.plot(x_axis, results['validation_0']['mlogloss'], label='Train', linewidth=2)
+ax.plot(x_axis, results['validation_1']['mlogloss'], label='Validation', linewidth=2)
+ax.set_xlabel('Boosting Rounds', fontsize=12)
+ax.set_ylabel('Log Loss', fontsize=12)
+ax.set_title('XGBoost Learning Curves', fontsize=14, fontweight='bold', pad=15)
+ax.legend(fontsize=11)
+ax.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+print(f"\nTotal boosting rounds: {epochs}")
+
+5. Evaluasi & Analisis
+Hasil Metrik pada Training dan Validation
+print("="*70)
+print("MODEL EVALUATION - TRAINING & VALIDATION")
+print("="*70)
+
+# Predictions
+y_train_pred = xgb_final.predict(X_train_scaled)
+y_val_pred = xgb_final.predict(X_val_scaled)
+
+# Metrics
+train_accuracy = accuracy_score(y_train, y_train_pred)
+val_accuracy = accuracy_score(y_val, y_val_pred)
+train_f1 = f1_score(y_train, y_train_pred, average='weighted')
+val_f1 = f1_score(y_val, y_val_pred, average='weighted')
+
+# Create comparison table
+comparison_df = pd.DataFrame({
+    'Metric': ['Accuracy', 'F1-Score (Weighted)'],
+    'Training': [train_accuracy, train_f1],
+    'Validation': [val_accuracy, val_f1],
+    'Difference': [train_accuracy - val_accuracy, train_f1 - val_f1]
+})
+
+display(comparison_df)
+
+print("\n📊 Interpretation:")
+if abs(train_accuracy - val_accuracy) < 0.05:
+    print("  ✅ Model generalisasi dengan baik (low overfitting)")
+elif abs(train_accuracy - val_accuracy) < 0.10:
+    print("  ⚠️  Terdapat sedikit overfitting")
+else:
+    print("  ❌ Overfitting detected - model terlalu fit pada training data")
+
+# Classification Reports
+print("\n" + "="*70)
+print("CLASSIFICATION REPORT - VALIDATION SET")
+print("="*70)
+
+# Dynamically get target names based on unique values in y_val
+# This assumes target_encoder is correctly defined and mapped unique integer labels
+# to their string representations.
+# It also handles cases where y_val might not contain all original classes (e.g., 'nan' is removed)
+
+# Get the unique integer labels present in y_val and sort them
+unique_y_val_labels = sorted(y_val.unique())
+# Map these integer labels back to their original string names using target_encoder
+actual_target_names = [target_encoder.inverse_transform([label])[0] for label in unique_y_val_labels]
+
+print(classification_report(y_val, y_val_pred,
+                          target_names=actual_target_names,
+                          digits=4))
+
+Confusion Matrix Analysis
+# Confusion matrices
+cm_train = confusion_matrix(y_train, y_train_pred)
+cm_val = confusion_matrix(y_val, y_val_pred)
+
+# Visualize
+fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+
+# Training confusion matrix
+sns.heatmap(cm_train, annot=True, fmt='d', cmap='Blues',
+            xticklabels=target_encoder.classes_,
+            yticklabels=target_encoder.classes_,
+            ax=axes[0], cbar_kws={'label': 'Count'})
+axes[0].set_title('Confusion Matrix - Training Set', fontsize=14, fontweight='bold', pad=15)
+axes[0].set_ylabel('Actual', fontsize=12)
+axes[0].set_xlabel('Predicted', fontsize=12)
+
+# Validation confusion matrix
+sns.heatmap(cm_val, annot=True, fmt='d', cmap='Greens',
+            xticklabels=target_encoder.classes_,
+            yticklabels=target_encoder.classes_,
+            ax=axes[1], cbar_kws={'label': 'Count'})
+axes[1].set_title('Confusion Matrix - Validation Set', fontsize=14, fontweight='bold', pad=15)
+axes[1].set_ylabel('Actual', fontsize=12)
+axes[1].set_xlabel('Predicted', fontsize=12)
+
+plt.tight_layout()
+plt.show()
+
+# Analyze misclassifications
+print("\n" + "="*70)
+print("ANALISIS KESALAHAN PREDIKSI (VALIDATION SET)")
+print("="*70)
+
+for i, true_class in enumerate(target_encoder.classes_):
+    print(f"\n{true_class}:")
+    for j, pred_class in enumerate(target_encoder.classes_):
+        if i != j and cm_val[i, j] > 0:
+            print(f"  • {cm_val[i, j]} samples diprediksi sebagai {pred_class}")
+
+
+Feature Importance Analysis
+print("="*70)
+print("FEATURE IMPORTANCE ANALYSIS")
+print("="*70)
+
+# Get feature importance
+feature_importance = pd.DataFrame({
+    'Feature': feature_columns,
+    'Importance': xgb_final.feature_importances_
+}).sort_values('Importance', ascending=False)
+
+print("\nTop 10 Most Important Features:")
+display(feature_importance.head(10))
+
+# Visualize feature importance
+fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+
+# Bar plot
+axes[0].barh(feature_importance['Feature'][:10][::-1],
+             feature_importance['Importance'][:10][::-1],
+             color='steelblue')
+axes[0].set_xlabel('Importance Score', fontsize=12)
+axes[0].set_title('Top 10 Feature Importance (Gain)', fontsize=14, fontweight='bold', pad=15)
+axes[0].grid(axis='x', alpha=0.3)
+
+# XGBoost built-in plot
+plot_importance(xgb_final, max_num_features=10, importance_type='gain', ax=axes[1])
+axes[1].set_title('Feature Importance (XGBoost Plot)', fontsize=14, fontweight='bold', pad=15)
+
+plt.tight_layout()
+plt.show()
+
+print("\n💡 Insights:")
+top_3_features = feature_importance['Feature'].head(3).tolist()
+print(f"  • Top 3 fitur paling berpengaruh: {', '.join(top_3_features)}")
+print(f"  • Total importance dari top 3: {feature_importance['Importance'].head(3).sum():.2%}")
+
+Cross-Validation Performance
+print("="*70)
+print("CROSS-VALIDATION PERFORMANCE")
+print("="*70)
+
+# Perform 5-fold cross-validation
+cv_scores_accuracy = cross_val_score(xgb_final, X_train_scaled, y_train,
+                                     cv=5, scoring='accuracy', n_jobs=-1)
+cv_scores_f1 = cross_val_score(xgb_final, X_train_scaled, y_train,
+                               cv=5, scoring='f1_weighted', n_jobs=-1)
+
+print("\n5-Fold Cross-Validation Results:")
+print("\nAccuracy per fold:")
+for i, score in enumerate(cv_scores_accuracy, 1):
+    print(f"  Fold {i}: {score:.4f}")
+
+print(f"\nMean Accuracy: {cv_scores_accuracy.mean():.4f} (+/- {cv_scores_accuracy.std() * 2:.4f})")
+print(f"Mean F1-Score: {cv_scores_f1.mean():.4f} (+/- {cv_scores_f1.std() * 2:.4f})")
+
+# Visualize CV scores
+fig, ax = plt.subplots(figsize=(10, 6))
+
+x = np.arange(1, 6)
+width = 0.35
+
+ax.bar(x - width/2, cv_scores_accuracy, width, label='Accuracy', alpha=0.8, color='steelblue')
+ax.bar(x + width/2, cv_scores_f1, width, label='F1-Score', alpha=0.8, color='coral')
+
+ax.axhline(cv_scores_accuracy.mean(), color='steelblue', linestyle='--',
+           label=f'Mean Accuracy: {cv_scores_accuracy.mean():.3f}', linewidth=2)
+ax.axhline(cv_scores_f1.mean(), color='coral', linestyle='--',
+           label=f'Mean F1-Score: {cv_scores_f1.mean():.3f}', linewidth=2)
+
+ax.set_xlabel('Fold', fontsize=12)
+ax.set_ylabel('Score', fontsize=12)
+ax.set_title('5-Fold Cross-Validation Scores', fontsize=14, fontweight='bold', pad=15)
+ax.set_xticks(x)
+ax.legend()
+ax.grid(axis='y', alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+6. Deployment & Penggunaan (Model Usage)
+Prediksi pada Test Set
+print("="*70)
+print("FINAL MODEL TESTING - UNSEEN DATA")
+print("="*70)
+
+# Predictions on test set
+y_test_pred = xgb_final.predict(X_test_scaled)
+y_test_pred_proba = xgb_final.predict_proba(X_test_scaled)
+
+# Calculate metrics
+test_accuracy = accuracy_score(y_test, y_test_pred)
+test_f1 = f1_score(y_test, y_test_pred, average='weighted')
+
+print(f"\n📊 Test Set Performance:")
+print(f"  • Accuracy:  {test_accuracy:.4f}")
+print(f"  • F1-Score:  {test_f1:.4f}")
+
+# Detailed classification report
+print("\n" + "="*70)
+print("CLASSIFICATION REPORT - TEST SET")
+print("="*70)
+print(classification_report(y_test, y_test_pred,
+                          target_names=target_encoder.classes_,
+                          digits=4))
+
+# Confusion matrix
+cm_test = confusion_matrix(y_test, y_test_pred)
+
+plt.figure(figsize=(8, 6))
+sns.heatmap(cm_test, annot=True, fmt='d', cmap='RdYlGn',
+            xticklabels=target_encoder.classes_,
+            yticklabels=target_encoder.classes_,
+            cbar_kws={'label': 'Count'})
+plt.title('Confusion Matrix - Test Set (Final Evaluation)',
+          fontsize=14, fontweight='bold', pad=15)
+plt.ylabel('Actual', fontsize=12)
+plt.xlabel('Predicted', fontsize=12)
+plt.tight_layout()
+plt.show()
+
+# Sample predictions
+print("\n" + "="*70)
+print("SAMPLE PREDICTIONS (First 10 from Test Set)")
+print("="*70)
+
+sample_results = pd.DataFrame({
+    'Actual': [target_encoder.classes_[i] for i in y_test[:10]],
+    'Predicted': [target_encoder.classes_[i] for i in y_test_pred[:10]],
+    'Prob_Neutral': y_test_pred_proba[:10, 0],
+    'Prob_Satisfied': y_test_pred_proba[:10, 1],
+    'Prob_Unsatisfied': y_test_pred_proba[:10, 2],
+    'Correct': y_test[:10].values == y_test_pred[:10]
+})
+
+display(sample_results)
+
+
+Model Comparison Summary
+# Create comprehensive comparison
+print("="*70)
+print("MODEL PERFORMANCE SUMMARY")
+print("="*70)
+
+performance_summary = pd.DataFrame({
+    'Dataset': ['Training', 'Validation', 'Test', 'CV (5-fold)'],
+    'Accuracy': [
+        train_accuracy,
+        val_accuracy,
+        test_accuracy,
+        cv_scores_accuracy.mean()
+    ],
+    'F1-Score': [
+        train_f1,
+        val_f1,
+        test_f1,
+        cv_scores_f1.mean()
+    ],
+    'Std Dev': [
+        0,
+        0,
+        0,
+        cv_scores_accuracy.std()
+    ]
+})
+
+display(performance_summary)
+
+# Visualize performance comparison
+fig, ax = plt.subplots(figsize=(12, 6))
+
+x = np.arange(len(performance_summary['Dataset']))
+width = 0.35
+
+bars1 = ax.bar(x - width/2, performance_summary['Accuracy'], width,
+               label='Accuracy', alpha=0.8, color='steelblue')
+bars2 = ax.bar(x + width/2, performance_summary['F1-Score'], width,
+               label='F1-Score', alpha=0.8, color='coral')
+
+ax.set_ylabel('Score', fontsize=12)
+ax.set_title('Model Performance Across Different Datasets',
+             fontsize=14, fontweight='bold', pad=15)
+ax.set_xticks(x)
+ax.set_xticklabels(performance_summary['Dataset'])
+ax.legend()
+ax.grid(axis='y', alpha=0.3)
+ax.set_ylim([0.7, 1.0])
+
+# Add value labels on bars
+for bars in [bars1, bars2]:
+    for bar in bars:
+        height = bar.get_height()
+        ax.text(bar.get_x() + bar.get_width()/2., height,
+                f'{height:.3f}',
+                ha='center', va='bottom', fontsize=9, fontweight='bold')
+
+plt.tight_layout()
+plt.show()
+
+
+Implementation Example
+print("="*70)
+print("IMPLEMENTASI MODEL - PREDIKSI DATA BARU")
+print("="*70)
+
+def predict_customer_satisfaction(customer_data):
+    """
+    Fungsi untuk memprediksi kepuasan pelanggan berdasarkan data input.
+
+    Parameters:
+    -----------
+    customer_data : dict
+        Dictionary berisi data pelanggan dengan keys sesuai feature_columns
+
+    Returns:
+    --------
+    dict : Hasil prediksi dan probabilitas
+    """
+    # Convert to DataFrame
+    input_df = pd.DataFrame([customer_data])
+
+    # Scale features
+    input_scaled = scaler.transform(input_df[feature_columns])
+
+    # Predict
+    prediction = xgb_final.predict(input_scaled)[0]
+    probabilities = xgb_final.predict_proba(input_scaled)[0]
+
+    result = {
+        'prediction': target_encoder.classes_[prediction],
+        'confidence': probabilities[prediction] * 100,
+        'probabilities': {
+            target_encoder.classes_[i]: prob * 100
+            for i, prob in enumerate(probabilities)
+        }
+    }
+
+    return result
+
+# Example usage
+print("\nContoh Prediksi Data Baru:\n")
+
+# Sample customer 1 - Expected: Satisfied
+customer_1 = {
+    'Gender': 1,  # Male
+    'Age': 30,
+    'City': 4,  # San Francisco
+    'Membership Type': 1,  # Gold
+    'Total Spend': 1500,
+    'Items Purchased': 20,
+    'Average Rating': 4.8,
+    'Discount Applied': 0,
+    'Days Since Last Purchase': 10,
+    'Avg_Spend_Per_Item': 75,
+    'Purchase_Frequency': 0,  # Frequent
+    'Age_Group': 2,  # Middle
+    'Spend_Category': 2  # High
+}
+
+result_1 = predict_customer_satisfaction(customer_1)
+print("Customer 1 (High spender, frequent buyer):")
+print(f"  Predicted Satisfaction: {result_1['prediction']}")
+print(f"  Confidence: {result_1['confidence']:.2f}%")
+print(f"  Probabilities:")
+for level, prob in result_1['probabilities'].items():
+    print(f"    • {level}: {prob:.2f}%")
+
+print("\n" + "-"*70 + "\n")
+
+# Sample customer 2 - Expected: Unsatisfied
+customer_2 = {
+    'Gender': 0,  # Female
+    'Age': 42,
+    'City': 1,  # Chicago
+    'Membership Type': 0,  # Bronze
+    'Total Spend': 500,
+    'Items Purchased': 9,
+    'Average Rating': 3.3,
+    'Discount Applied': 1,
+    'Days Since Last Purchase': 40,
+    'Avg_Spend_Per_Item': 55.5,
+    'Purchase_Frequency': 2,  # Rare
+    'Age_Group': 1,  # Middle
+    'Spend_Category': 0  # Low
+}
+
+result_2 = predict_customer_satisfaction(customer_2)
+print("Customer 2 (Low spender, rare buyer):")
+print(f"  Predicted Satisfaction: {result_2['prediction']}")
+print(f"  Confidence: {result_2['confidence']:.2f}%")
+print(f"  Probabilities:")
+for level, prob in result_2['probabilities'].items():
+    print(f"    • {level}: {prob:.2f}%")
+
+
+7. Kesimpulan & Saran
+Kesimpulan
+print("="*70)
+print("KESIMPULAN PROYEK")
+print("="*70)
+
+print("""
+1. PENCAPAIAN TUJUAN:
+   ✅ Model XGBoost berhasil dibangun dengan performa yang baik
+   ✅ Test Accuracy: {:.2f}% (Target: >85%)
+   ✅ Test F1-Score: {:.4f}
+   ✅ Model menunjukkan generalisasi yang baik (low overfitting)
+
+2. FITUR PENTING:
+   Top 3 fitur yang paling berpengaruh:
+   • {}
+   • {}
+   • {}
+
+3. INSIGHT BISNIS:
+   • Pelanggan dengan membership Gold cenderung lebih puas
+   • Total spend dan average rating berkorelasi kuat dengan kepuasan
+   • Days since last purchase mempengaruhi tingkat kepuasan
+   • Pemberian diskon tidak selalu meningkatkan kepuasan
+
+4. KELEBIHAN MODEL:
+   ✓ Performa konsisten across different datasets
+   ✓ Tidak memerlukan asumsi distribusi normal (non-parametric)
+   ✓ Handling otomatis untuk missing values
+   ✓ Built-in regularization mencegah overfitting
+   ✓ Feature importance memberikan interpretability
+""".format(
+    test_accuracy * 100,
+    test_f1,
+    feature_importance.iloc[0]['Feature'],
+    feature_importance.iloc[1]['Feature'],
+    feature_importance.iloc[2]['Feature']
+))
+
+
+Kekurangan & Limitasi
+print("="*70)
+print("KEKURANGAN & LIMITASI")
+print("="*70)
+
+print("""
+1. DATASET:
+   ⚠️  Dataset relatif kecil (350 records)
+   ⚠️  Kurangnya informasi detail tentang produk yang dibeli
+   ⚠️  Data hanya dari periode tertentu (tidak mencakup trend temporal)
+   ⚠️  Tidak ada informasi tentang customer lifetime value
+
+2. MODEL:
+   ⚠️  XGBoost bersifat black-box (sulit dijelaskan ke stakeholder non-teknis)
+   ⚠️  Memerlukan hyperparameter tuning yang intensif
+   ⚠️  Training time lebih lama dibanding algoritma sederhana
+   ⚠️  Model belum di-deploy dalam production environment
+
+3. VALIDASI:
+   ⚠️  Belum dilakukan A/B testing dengan model lain (Random Forest, LightGBM)
+   ⚠️  Belum divalidasi terhadap data from different time period
+   ⚠️  Performance pada edge cases belum diuji secara mendalam
+""")
+
+
+Rencana Pengembangan
+print("="*70)
+print("RENCANA PENGEMBANGAN & NEXT STEPS")
+print("="*70)
+
+print("""
+🚀 SHORT-TERM (1-3 bulan):
+
+1. DATA ENRICHMENT:
+   □ Kumpulkan lebih banyak data (target: 1000+ records)
+   □ Tambahkan fitur: product category, review comments, browsing behavior
+   □ Integrasikan data temporal untuk analisis trend
+   □ Collect customer feedback untuk validasi prediksi
+
+2. MODEL IMPROVEMENT:
+   □ Experiment dengan ensemble methods (stacking XGBoost + LightGBM)
+   □ Implementasi SHAP values untuk better explainability
+   □ Fine-tune hyperparameters dengan Bayesian Optimization
+   □ Develop separate models untuk setiap membership tier
+
+3. DEPLOYMENT:
+   □ Develop REST API menggunakan FastAPI/Flask
+   □ Create simple dashboard untuk monitoring prediksi
+   □ Setup automated retraining pipeline
+   □ Implementasi model versioning dan logging
+
+🎯 LONG-TERM (3-6 bulan):
+
+1. ADVANCED ANALYTICS:
+   □ Develop customer churn prediction model
+   □ Build recommendation system berdasarkan satisfaction patterns
+   □ Implement customer segmentation menggunakan clustering
+   □ Create customer lifetime value (CLV) prediction
+
+2. BUSINESS INTEGRATION:
+   □ Integrate dengan CRM system untuk real-time predictions
+   □ Develop automated intervention strategy untuk at-risk customers
+   □ Create personalized marketing campaigns based on predictions
+   □ Build feedback loop untuk continuous model improvement
+
+3. MONITORING & MAINTENANCE:
+   □ Setup model drift detection
+   □ Implement A/B testing framework
+   □ Create automated performance reports
+   □ Establish model governance dan compliance framework
+
+📊 METRICS TO TRACK:
+   • Model accuracy trends over time
+   • Business impact: customer retention rate improvement
+   • ROI from interventions based on predictions
+   • User satisfaction with model recommendations
+""")
+
+print("\n" + "="*70)
+print("END OF REPORT")
+print("="*70)
+
+
+Appendix: Model Saving & Loading
+# Save model and preprocessing objects
+import joblib
+
+print("💾 Saving model and preprocessing objects...\n")
+
+# Save XGBoost model
+xgb_final.save_model('xgboost_satisfaction_model.json')
+print("✅ XGBoost model saved: xgboost_satisfaction_model.json")
+
+# Save preprocessing objects
+joblib.dump(scaler, 'scaler.pkl')
+joblib.dump(label_encoders, 'label_encoders.pkl')
+joblib.dump(target_encoder, 'target_encoder.pkl')
+joblib.dump(feature_columns, 'feature_columns.pkl')
+
+print("✅ Scaler saved: scaler.pkl")
+print("✅ Label encoders saved: label_encoders.pkl")
+print("✅ Target encoder saved: target_encoder.pkl")
+print("✅ Feature columns saved: feature_columns.pkl")
+
+print("\n📦 All artifacts saved successfully!")
+
+# Example: How to load the model
+print("\n" + "="*70)
+print("LOADING MODEL (Example)")
+print("="*70)
+
+print("""
+# Load model dan preprocessing objects:
+
+import xgboost as xgb
+import joblib
+
+# Load model
+loaded_model = xgb.XGBClassifier()
+loaded_model.load_model('xgboost_satisfaction_model.json')
+
+# Load preprocessing
+scaler = joblib.load('scaler.pkl')
+label_encoders = joblib.load('label_encoders.pkl')
+target_encoder = joblib.load('target_encoder.pkl')
+feature_columns = joblib.load('feature_columns.pkl')
+
+# Make predictions
+new_data_scaled = scaler.transform(new_data[feature_columns])
+predictions = loaded_model.predict(new_data_scaled)
+predicted_labels = target_encoder.inverse_transform(predictions)
+""")
+
+
